@@ -1,6 +1,9 @@
+from server import mcp
+
+
 def main():
-    print("Hello from fitness!")
+    mcp.run()
 
 
 if __name__ == "__main__":
-    mcp.run()
+    main()
