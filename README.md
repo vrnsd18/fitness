@@ -16,7 +16,7 @@ A local MCP (Model Context Protocol) server that gives AI agents natural-languag
    uv sync
    ```
 
-2. Export your data from [Google Takeout](https://takeout.google.com) (select Google Health / Fit data) and unzip it into this directory. Update `activity_path` in `parse_data.py` if your export folder name differs from `Takeout 3/Google Health/Physical Activity_GoogleData`.
+2. Export your data from [Google Takeout](https://takeout.google.com) (select Google Health / Fit data) and unzip it anywhere on disk. `activity_path` in `parse_data.py` is a hardcoded absolute path — update it to point at wherever you unzipped your export's `Physical Activity_GoogleData` folder (e.g. `Takeout 3/Google Health/Physical Activity_GoogleData`). If it's left pointing at the wrong location, `parse_data.py` will silently produce an empty `fit_data.json` with no error.
 
 3. Parse the export into `fit_data.json`:
 
