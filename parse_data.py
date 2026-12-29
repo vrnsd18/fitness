@@ -1,81 +1,77 @@
+"""Turn a Google Takeout export into fit_data.json.
+
+Usage:
+    uv run parse_data.py [folder]
+
+`folder` is your unzipped Takeout folder, or any folder that contains it.
+Without one, this looks inside the project folder.
+"""
+
 import csv
-import glob
 import json
+import sys
+from pathlib import Path
 
-activity_path = '/Users/varun.s/Documents/claude/fitness/Takeout 3/Google Health/Physical Activity_GoogleData'
+PROJECT = Path(__file__).resolve().parent
+OUTPUT = PROJECT / "fit_data.json"
 
-
-def parse_steps():
-    # empty dict to store date -> total steps
-    daily_steps = {}
-
-    # find all files that match the pattern steps_*.csv
-    for filepath in glob.glob(f"{activity_path}/steps_*.csv"):
-
-        # extract the date from the filename e.g. "2026-06-01"
-        date = filepath.split("steps_")[1].replace(".csv", "")
-
-        # start counting from zero for this file
-        total_steps = 0
-
-        # open the file and read it as a dictionary
-        with open(filepath) as f:
-            reader = csv.DictReader(f)
-
-            # loop through each row and add the steps to the total
-            for row in reader:
-                total_steps += float(row["steps"])
-
-        # store the total steps for this date
-        daily_steps[date] = total_steps
-
-    return daily_steps
+# folders to leave out when searching the project folder itself
+SKIP = {".venv", "sample_export"}
 
 
-def parse_kiloCal():
-    # empty dict to store date -> total calories
-    daily_kiloCal = {}
+def daily_totals(folder, prefix, column):
+    """Add up `column` in every <prefix>YYYY-MM-DD.csv file under `folder`."""
+    # empty dict to store date -> total
+    totals = {}
 
-    # find all files that match the pattern active_energy_burned_*.csv
-    for filepath in glob.glob(f"{activity_path}/active_energy_burned_*.csv"):
+    # rglob looks in every subfolder, so the export's exact layout doesn't matter
+    for filepath in sorted(folder.rglob(f"{prefix}*.csv")):
+        if folder == PROJECT and SKIP & set(filepath.relative_to(folder).parts):
+            continue
 
         # extract the date from the filename e.g. "2026-06-01"
-        date = filepath.split("active_energy_burned_")[1].replace(".csv", "")
+        date = filepath.stem.removeprefix(prefix)
 
-        # start counting from zero for this file
-        total_kiloCal = 0.00
+        # open the file, read it as a dictionary and add up the column
+        with open(filepath, newline="", encoding="utf-8-sig") as f:
+            total = sum(float(row[column]) for row in csv.DictReader(f) if row[column])
 
-        # open the file and read it as a dictionary
-        with open(filepath) as f:
-            reader = csv.DictReader(f)
+        # if two exports cover the same day, keep the more complete one
+        totals[date] = max(total, totals.get(date, 0))
 
-            # loop through each row and add the calories to the total
-            for row in reader:
-                total_kiloCal += float(row["Kilocalories"])
-
-        # store the total calories for this date
-        daily_kiloCal[date] = total_kiloCal
-
-    return daily_kiloCal
+    return totals
 
 
-def fit_data():
-    steps = parse_steps()
-    kiloCal = parse_kiloCal()
+def fit_data(folder):
+    steps = daily_totals(folder, "steps_", "steps")
+    calories = daily_totals(folder, "active_energy_burned_", "Kilocalories")
 
     # get all unique dates from both dicts
-    all_dates = set(steps.keys()) | set(kiloCal.keys())
-
-    combined = {}
-    for date in all_dates:
-        combined[date] = {
+    return {
+        date: {
             "steps": steps.get(date, 0),
-            "active_energy_burned_kcal": kiloCal.get(date, 0)
+            "active_energy_burned_kcal": calories.get(date, 0),
         }
+        for date in sorted(steps.keys() | calories.keys())
+    }
 
-    with open("fit_data.json", "w") as f:
-        json.dump(combined, f)
+
+def main():
+    folder = Path(sys.argv[1]).expanduser().resolve() if len(sys.argv) > 1 else PROJECT
+    if not folder.is_dir():
+        sys.exit(f"There's no folder at {folder}")
+
+    days = fit_data(folder)
+    if not days:
+        sys.exit(
+            f"No activity files found in {folder}.\n"
+            "Unzip your Google Takeout export first. It should contain files named like "
+            "steps_2026-06-01.csv."
+        )
+
+    OUTPUT.write_text(json.dumps(days, indent=2), encoding="utf-8")
+    print(f"Saved {len(days)} days, {min(days)} to {max(days)}, in {OUTPUT}")
 
 
 if __name__ == "__main__":
-    fit_data()
+    main()
